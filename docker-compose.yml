@@ -1,0 +1,49 @@
+services:
+
+  db:
+    image: mysql:8.0
+    container_name: nasa_mysql
+    restart: always
+    environment:
+      MYSQL_DATABASE: nasa_test
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: nasa_user
+      MYSQL_PASSWORD: nasa_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  web:
+    build: .
+    container_name: nasa_web
+    restart: on-failure
+    command: >
+      sh -c "python wait_for_db.py &&
+             python manage.py migrate &&
+             python manage.py create_superuser &&
+             python manage.py seed_slides &&
+             python manage.py collectstatic --noinput &&
+             python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - .:/app
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DJANGO_SETTINGS_MODULE=nasa_test.settings
+
+volumes:
+  mysql_data:
+  static_volume:
+  media_volume:
